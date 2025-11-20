@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Zaman Haritası — Kişisel Eserler</title>
+
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+
+<style>
+:root{
+  --bg:#f6f8fb; --card:#ffffff; --accent:#0f766e; --muted:#56616b; --radius:12px;
+  --text:#0f172a;
+  --error-color: #ef4444;
+}
+*{box-sizing:border-box}
+html,body,#app{height:100%;margin:0;padding:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);}
+
+/* Scrollbar */
+::-webkit-scrollbar {width: 8px;}
+::-webkit-scrollbar-track {background: #f1f1f1;}
+::-webkit-scrollbar-thumb {background: #ccc; border-radius: 4px;}
+
+/* Header */
+.header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(90deg,var(--accent),#06b6d4);color:#fff;position:sticky;top:0;z-index:2000;height:60px;}
+.logo{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:18px}
+.header-title h1{margin:0;font-size:18px;line-height:1.2}
+.header-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.header-actions img{width:32px;height:32px;border-radius:50%;object-fit:cover}
+
+/* Buttons */
+.btn{padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:transparent;color:#fff;cursor:pointer;font-size:13px;transition:0.2s;user-select:none;}
+.btn:hover{background:rgba(255,255,255,0.1)}
+.btn:active{transform:scale(0.98)}
+.btn.solid{background:#fff;color:var(--accent);border-color:#fff;font-weight:600}
+.btn.solid:hover{background:#f0f0f0}
+
+/* Layout */
+.container{display:grid;grid-template-columns:350px 1fr;gap:0;height:calc(100% - 60px);overflow:hidden}
+.sidebar{background:var(--card);padding:12px;border-right:1px solid #e2e8f0;display:flex;flex-direction:column;gap:10px;overflow-y:auto;z-index:1000;position:relative;}
+.map-wrap{position:relative;height:100%;width:100%;background:#ddd;}
+#map{width:100%;height:100%;z-index:1;}
+
+/* Items */
+.item{display:flex;gap:10px;padding:10px;border-radius:10px;background:#fff;border:1px solid #f1f5f9;cursor:pointer;transition:transform 0.1s,box-shadow 0.2s}
+.item:hover{background:#f8fafc;border-color:#cbd5e1;transform:translateY(-2px);box-shadow:0 2px 8px rgba(0,0,0,0.1)}
+.thumb{width:80px;height:60px;border-radius:6px;object-fit:cover;background:#e2e8f0}
+.star{font-size:20px;color:#cbd5e1;line-height:1;cursor:pointer;padding:4px;}
+.star.on{color:#f59e0b}
+
+/* Detail */
+.detail{background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;margin-bottom:10px;display:none;z-index:2000;position:relative;}
+.detail img{width:100%;height:180px;object-fit:cover;border-radius:8px;margin-top:8px}
+.detail button{margin-top:8px}
+
+/* Auth Overlay */
+#authOverlay{position:fixed;inset:0;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:5000}
+.auth-box{background:white;padding:24px;border-radius:16px;width:90%;max-width:400px;box-shadow:0 20px 50px rgba(0,0,0,0.2)}
+.input{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:8px;font-size:14px;transition:border-color 0.2s}
+
+@media(max-width:768px){
+  .container{grid-template-columns:1fr;grid-template-rows:40% 60%;}
+  .sidebar{order:2;border-right:none;border-top:1px solid #e2e8f0}
+  .map-wrap{order:1}
+}
+</style>
+</head>
+<body>
+
+<!-- GİRİŞ EKRANI (Overlay) -->
+<div id="authOverlay">
+  <div class="auth-box">
+    <h2 style="margin-top:0;color:var(--accent)">Zaman Haritası</h2>
+    <p style="color:var(--muted);font-size:14px;margin-bottom:16px">Devam etmek için lütfen giriş yapın.</p>
+    
+    <div id="loginForm">
+      <input id="uName" class="input" placeholder="Kullanıcı Adı" />
+      <input id="uPass" class="input" type="password" placeholder="Şifre" />
+      <input type="file" id="avatarInput" class="input" accept="image/*"/>
+      <button id="btnLogin" class="btn solid" style="width:100%;background:var(--accent);color:white;margin-top:8px;border:none">Giriş Yap</button>
+      <button id="btnGuest" class="btn" style="width:100%;color:#555;border:1px solid #ddd;margin-top:8px">Giriş Yapmadan Devam Et</button>
+    </div>
+  </div>
+</div>
+
+<!-- UYGULAMA -->
+<div id="app">
+  <header class="header">
+    <div class="logo">Z</div>
+    <div class="header-title">
+      <h1>Zaman Haritası</h1>
+    </div>
+    <div class="header-actions">
+      <img id="userAvatar" src="https://placehold.co/32x32" alt="Avatar"/>
+      <span id="userDisplay" style="font-size:13px;font-weight:600">Misafir</span>
+      <button id="btnLogout" class="btn" style="display:none">Çıkış</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <aside class="sidebar">
+      <!-- Arama -->
+      <input id="searchInp" class="input" placeholder="Mekan ara..." />
+      <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted)">
+        <span>Listelenen: <b id="countEl">0</b> mekan</span>
+        <span id="filterStatus">Tümü</span>
+      </div>
+
+      <!-- Detay Paneli -->
+      <div id="detailPanel" class="detail">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <h3 id="dName" style="margin:0">Mekan İsmi</h3>
+            <button id="dClose" style="border:none;background:none;cursor:pointer;font-size:18px;color:#666;padding:0 4px">✕</button>
+        </div>
+        <img id="dImg" src="" onerror="this.src='https://via.placeholder.com/400x200?text=Resim+Yuklenemedi'"/>
+        <p id="dDesc" style="font-size:13px;color:#334155;line-height:1.5;margin-top:8px"></p>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="dFav" class="btn solid" style="flex:1;background:#0f766e;color:white">☆ Favorilere Ekle</button>
+          <a href="kitap1.pdf" download class="btn solid" style="flex:1;background:#3b82f6;color:white;text-align:center;">📄 Kitap İndir</a>
+          <a href="https://sites.google.com/view/zamanharitas/ana-sayfa" target="_blank" class="btn solid" style="flex:1;background:#ef4444;color:white;text-align:center;">🎮 Bilgi Oyunu Oyna</a>
+        </div>
+      </div>
+
+      <!-- Liste -->
+      <div id="listContainer"></div>
+    </aside>
+
+    <main class="map-wrap">
+      <div id="map"></div>
+    </main>
+  </div>
+</div>
+
+<!-- Leaflet JS (Harita) -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+<script>
+// ==========================================
+// 1. VERİLER (25 MEKAN)
+// ==========================================
+const PLACES = [
+  {id:1, name:'Alacahöyük', city:'Çorum', lat:40.0015, lng:34.5539, img:'alacahoyuk.jpg', desc:'Hititlerin önemli kült ve sanat merkezi, sfenksli kapısıyla ünlüdür.'},
+  {id:2, name:'Alahan Manastırı', city:'Mersin', lat:36.6341, lng:33.1554, img:'alahanmanastiri.jpg', desc:'Dağın yamacına oyulmuş, Geç Roma ve erken Bizans dönemine ait etkileyici manastır kompleksi.'},
+  {id:3, name:'Aizanoi Antik Kenti', city:'Kütahya', lat:39.5888, lng:29.8785, img:'aizonai.jpg', desc:'Zeus Tapınağı ve dünyanın ilk borsa binasına sahip önemli Frigya kenti.'},
+  {id:4, name:'Alanya Kalesi', city:'Antalya', lat:36.5369, lng:32.0006, img:'alanya_kalesi.jpg', desc:'Selçuklu döneminde inşa edilmiş, Akdeniz\'e hakim, tarihi bir kale.'},
+  {id:5, name:'Ani Harabeleri', city:'Kars', lat:40.5070, lng:43.5720, img:'ani_harabeleri.jpg', desc:'1001 Kilise Şehri olarak bilinen, Ermeni ve Selçuklu mimarisinin izlerini taşıyan ortaçağ kenti.'},
+  {id:6, name:'Arsemia', city:'Adıyaman', lat:37.9719, lng:38.7445, img:'arsemia.jpg', desc:'Kommagene Krallığının yazlık başkenti ve kutsal alanı.'},
+  {id:7, name:'Aspendos Antik Kenti', city:'Antalya', lat:36.9383, lng:31.1761, img:'aspendos.jpg', desc:'Mükemmel korunmuş Roma tiyatrosu ile dünyaca ünlüdür.'},
+  {id:8, name:'Assos (Behramkale)', city:'Çanakkale', lat:39.4886, lng:26.3367, img:'assos.jpg', desc:'Aristoteles\'in bir süre yaşadığı, Athena Tapınağı\'na sahip antik liman kenti.'},
+  {id:9, name:'Bodrum Kalesi', city:'Muğla', lat:37.0326, lng:27.4285, img:'bodrumkalesi.jpg', desc:'St. Jean Şövalyeleri tarafından inşa edilmiş, Sualtı Arkeoloji Müzesi\'ne ev sahipliği yapar.'},
+  {id:10, name:'Çatalhöyük', city:'Konya', lat:37.6678, lng:32.8340, img:'catalhoyuk.jpg', desc:'Neolitik döneme ait çok büyük ve iyi korunmuş yerleşim yeri.'},
+  {id:11, name:'Efes Antik Kenti', city:'İzmir', lat:37.9410, lng:27.3416, img:'efes.jpg', desc:'Celsus Kütüphanesi ve Artemis Tapınağı ile ünlü, Antik dünyanın en önemli liman kenti.'},
+  {id:12, name:'Göbeklitepe', city:'Şanlıurfa', lat:37.2231, lng:38.9226, img:'gobeklitepe.jpg', desc:'Tarihin sıfır noktası olarak bilinen, dünyanın en eski tapınak kompleksi.'},
+  {id:13, name:'Hasankeyf', city:'Batman', lat:37.7122, lng:41.4050, img:'hasankeyf.jpg', desc:'Ilısu Barajı nedeniyle sular altında kalma tehlikesiyle karşı karşıya olan tarihi şehir.'},
+  {id:14, name:'Hattuşa (Boğazköy)', city:'Çorum', lat:40.0217, lng:34.6152, img:'hattusa.jpg', desc:'Hitit İmparatorluğunun başkenti, UNESCO Dünya Mirası listesinde.'},
+  {id:15, name:'Hierapolis Antik Kenti', city:'Denizli', lat:37.9250, lng:29.1293, img:'hierapolis.jpg', desc:'Pamukkale travertenlerinin hemen yanında bulunan kutsal şehir.'},
+  {id:16, name:'Kültepe (Kaniş/Karum)', city:'Kayseri', lat:38.8680, lng:35.6321, img:'kaniskarum.jpg', desc:'Asur Ticaret Kolonileri Çağı\'ndan kalma, çivi yazılı tabletlerin bulunduğu önemli bir ticaret merkezi.'},
+  {id:17, name:'Myra Antik Kenti', city:'Antalya', lat:36.2366, lng:29.9829, img:'myra.jpg', desc:'Likya Kaya Mezarları ve Aziz Nikolaos (Noel Baba)\'nın piskoposluk yaptığı yer.'},
+  {id:18, name:'Nemrut Dağı', city:'Adıyaman', lat:37.9805, lng:38.7408, img:'nemrut.jpg', desc:'Kommagene Kralı I. Antiokhos\'un anıtsal mezarı ve devasa heykelleri.'},
+  {id:19, name:'Pamukkale Travertenleri', city:'Denizli', lat:37.9234, lng:29.1264, img:'pamukkale.jpg', desc:'Termal sulardan oluşmuş bembeyaz kalker teraslar.'},
+  {id:20, name:'Bergama (Pergamon)', city:'İzmir', lat:39.1325, lng:27.1836, img:'pergamon.jpg', desc:'Dik yamaç üzerine kurulu, tıp merkezi Asklepion ile ünlü antik kent.'},
+  {id:21, name:'Phaselis Antik Kenti', city:'Antalya', lat:36.5217, lng:30.5597, img:'phaselis.jpg', desc:'Üç farklı limanıyla dikkat çeken, çam ağaçları arasında gizli kalmış Likya kenti.'},
+  {id:22, name:'Sagalassos Antik Kenti', city:'Burdur', lat:37.4589, lng:30.5283, img:'sagalassos.jpg', desc:'Antik dünyanın en yüksek rakımlı yerleşimlerinden biri, Antoninler Çeşmesi ile ünlü.'},
+  {id:23, name:'Sümela Manastırı', city:'Trabzon', lat:40.6900, lng:39.6582, img:'sumela.jpg', desc:'Karadağ\'ın dik bir yamacına kurulmuş tarihi Ortodoks manastırı.'},
+  {id:24, name:'Side Antik Kenti', city:'Antalya', lat:36.7684, lng:31.3855, img:'sideantikkenti.jpg', desc:'Apollon Tapınağı ve etkileyici tiyatrosu ile popüler bir tatil beldesinde yer alan liman kenti.'},
+  {id:25, name:'Tralleis Antik Kenti', city:'Aydın', lat:37.8596, lng:27.8776, img:'tralleis.jpg', desc:'Şehir merkezine yakın konumuyla dikkat çeken, Gymnasium kalıntıları olan antik kent.'}
+];
+
+// ==========================================
+// 2. DEPOLAMA & DURUMLAR
+// ==========================================
+const Store = {
+  get:(k)=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null;}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+let map=null, markers=[], favorites=[], currentUser=null;
+
+// ==========================================
+// 3. HARİTA
+// ==========================================
+function initMap(){
+  if(typeof L==='undefined'){document.getElementById('map').innerHTML='Harita yüklenemedi'; renderData(); return;}
+  if(map) return;
+  map=L.map('map').setView([39.0,35.0],6);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap'}).addTo(map);
+  setTimeout(()=>{map.invalidateSize()},100);
+  renderData();
+}
+
+// ==========================================
+// 4. VERİLERİ RENDER
+// ==========================================
+function renderData(filter=''){
+  const listContainer=document.getElementById('listContainer');
+  listContainer.innerHTML='';
+  if(map) {markers.forEach(m=>map.removeLayer(m)); markers=[];}
+
+  let count=0;
+  PLACES.forEach(p=>{
+    if(filter && !p.name.toLowerCase().includes(filter.toLowerCase()) && !p.city.toLowerCase().includes(filter.toLowerCase())) return;
+
+    // Sidebar list item
+    const div=document.createElement('div'); div.className='item';
+    div.innerHTML=`<img class="thumb" src="${p.img}" onerror="this.src='https://via.placeholder.com/80x60?text=Resim'}" />
+      <div style="flex:1;display:flex;justify-content:space-between;align-items:flex-start;">
+        <div><b>${p.name}</b><br><small style="color:#64748b">${p.city}</small></div>
+        <span class="star ${favorites.includes(p.id)?'on':''}" data-id="${p.id}">★</span>
+      </div>
+    `;
+    div.addEventListener('click',()=>showDetail(p));
+    listContainer.appendChild(div);
+
+    // Marker
+    if(map){
+      const m=L.marker([p.lat,p.lng]).addTo(map);
+      m.bindPopup(`<b>${p.name}</b><br>${p.city}`);
+      m.on('click',()=>{showDetail(p)});
+      markers.push(m);
+    }
+    count++;
+  });
+  document.getElementById('countEl').textContent=count;
+}
+
+// ==========================================
+// 5. DETAY PANELİ
+// ==========================================
+function showDetail(p){
+  const panel=document.getElementById('detailPanel');
+  document.getElementById('dName').textContent=p.name;
+  document.getElementById('dImg').src=p.img;
+  document.getElementById('dDesc').textContent=p.desc;
+  const favBtn=document.getElementById('dFav');
+  favBtn.textContent=favorites.includes(p.id)?'★ Favorilerden Kaldır':'☆ Favorilere Ekle';
+  favBtn.onclick=()=>{toggleFav(p.id); showDetail(p);};
+  panel.style.display='block';
+}
+
+document.getElementById('dClose').onclick=()=>document.getElementById('detailPanel').style.display='none';
+
+// ==========================================
+// 6. FAVORİLER
+// ==========================================
+function toggleFav(id){
+  favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];
+  Store.set('favorites',favorites);
+  renderData(document.getElementById('searchInp').value);
+}
+
+// ==========================================
+// 7. ARAMA
+// ==========================================
+document.getElementById('searchInp').addEventListener('input',(e)=>{
+  renderData(e.target.value);
+});
+
+// ==========================================
+// 8. KULLANICI GİRİŞİ
+// ==========================================
+function login(userName, avatarData){
+  currentUser={name:userName, avatar:avatarData};
+  Store.set('zh_user',currentUser);
+  favorites=Store.get('favorites')||[];
+  document.getElementById('authOverlay').style.display='none';
+  document.getElementById('userDisplay').textContent=userName;
+  document.getElementById('userAvatar').src=avatarData||'https://placehold.co/32x32';
+  document.getElementById('btnLogout').style.display='inline-block';
+  initMap();
+}
+
+// Eğer daha önce giriş yapılmışsa
+const savedUser=Store.get('zh_user');
+if(savedUser){login(savedUser.name,savedUser.avatar);}
+
+// Login butonları
+document.getElementById('btnLogin').onclick=()=>{
+  const name=document.getElementById('uName').value.trim();
+  const avatarFile=document.getElementById('avatarInput').files[0];
+  if(!name){alert('Kullanıcı adı girin'); return;}
+  if(avatarFile){
+    const reader=new FileReader();
+    reader.onload=(e)=>{login(name,e.target.result);}
+    reader.readAsDataURL(avatarFile);
+  }else login(name,null);
+};
+document.getElementById('btnGuest').onclick=()=>{
+  login('Misafir',null);
+};
+document.getElementById('btnLogout').onclick=()=>{
+  localStorage.removeItem('zh_user'); location.reload();
+};
+
+// ==========================================
+// 9. FAVORİLERİ LOCAL STORAGE'DAN ÇEK
+// ==========================================
+favorites=Store.get('favorites')||[];
+
+// ==========================================
+// 10. UYGULAMA BAŞLAT
+// ==========================================
+window.addEventListener('load',()=>{if(savedUser) initMap();});
+</script>
+</body>
+</html>
